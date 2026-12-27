@@ -423,7 +423,7 @@
     return html;
   }
 
-  function practiceReport(r) {
+  function practiceReport(r, sessionId) {
     var label = r.accuracy >= 85 ? '很棒' : r.accuracy >= 60 ? '不错' : '待加强';
     var html = '<div class="report">';
     html += '<div class="report-hero practice">' +
@@ -445,6 +445,7 @@
 
     html += '<div class="report-actions">' +
       '<button class="btn primary big f" type="button" data-act="retry-session" data-autofocus>' + ZT.icon('refresh') + ' ' + (r.mode === 'paper' ? '再组一张' : '再来一组') + '</button>' +
+      (r.mode === 'paper' && sessionId ? '<a class="btn f" href="#/print/' + encodeURIComponent(sessionId) + '">' + ZT.icon('download') + ' 导出试卷 PDF</a>' : '') +
       (r.mode === 'review' ? '<a class="btn f" href="#/wrong">回错题本</a>' : '<a class="btn f" href="#/wrong">看错题本</a>') +
       (r.mode === 'paper' && r.subject ? '<a class="btn f" href="#/paper/' + r.subject + '">重新组卷</a>' : '') +
       (r.targetId ? '<a class="btn f" href="#/t/' + r.targetId + '">回到知识点</a>' : '') +
@@ -468,16 +469,19 @@
     }
 
     var bar = progressBar(s);
+    var exportBtn = (s.mode === 'paper' && s.sessionId)
+      ? '<a class="btn small f st-export" href="#/print/' + encodeURIComponent(s.sessionId) + '">' + ZT.icon('download') + ' 导出 PDF</a>'
+      : '';
     var top = '<div class="study-top">' +
       '<button class="backlink f" type="button" data-act="exit-study">' + ZT.icon('arrowLeft') + ' 退出</button>' +
       '<div class="st-head"><span class="mode-badge ' + s.mode + '">' + (MODE_BADGE[s.mode] || '学习') + '</span>' +
-      '<h1>' + esc(s.title || '') + '</h1><span class="st-sub">' + esc(s.subtitle || '') + '</span></div>' +
+      '<h1>' + esc(s.title || '') + '</h1><span class="st-sub">' + esc(s.subtitle || '') + '</span>' + exportBtn + '</div>' +
       '<div class="st-prog"><span class="st-prog-text">' + bar.text + '</span><div class="bar"><i style="width:' + bar.pct + '%"></i></div></div>' +
     '</div>';
 
     var body = '';
     if (s.stage === 'report') {
-      body = s.mode === 'diagnose' ? diagnoseReport(s.report) : practiceReport(s.report);
+      body = s.mode === 'diagnose' ? diagnoseReport(s.report) : practiceReport(s.report, s.sessionId);
       return '<div class="study-wrap mode-' + s.mode + '">' + top + body + '</div>';
     }
     if (s.stage === 'selfcheck') {

@@ -746,6 +746,130 @@
       '<p class="foot-note">每个知识点最多抽 ' + PAPER_MAX_PER_TOPIC + ' 题，一张卷最多 ' + PAPER_MAX_TOTAL + ' 题、' + PAPER_MAX_ITEMS + ' 个知识点。题目由 AI 生成、未经教师审核，仅供学习参考。</p>';
   };
 
+  // ======================= 试卷导出（A4 / PDF） =======================
+
+  var PRINT_SECS = [
+    { key: 'choice', name: '选择题' },
+    { key: 'numeric', name: '填空题' },
+    { key: 'short', name: '简答题' },
+    { key: 'self', name: '开放题' }
+  ];
+  var CN_NUM = ['一', '二', '三', '四', '五', '六', '七', '八', '九', '十'];
+
+  function printDate(ts) {
+    var d = new Date(ts || Date.now());
+    return d.getFullYear() + ' 年 ' + (d.getMonth() + 1) + ' 月 ' + d.getDate() + ' 日';
+  }
+
+  function printChoicesHtml(q) {
+    var list = q.choices || [];
+    var hasFig = list.some(function (c) { return !!c.figure; });
+    var longText = list.some(function (c) { return (c.text || '').length > 12; });
+    // 带图形的选项横向并排；纯文字选项短的两列、长的单列
+    var cols = hasFig ? ' fig-cols' : (longText ? ' one-col' : '');
+    return '<div class="pq-choices' + cols + '">' + list.map(function (c) {
+      var body = '';
+      if (c.figure) body += '<span class="pq-cfig">' + c.figure + '</span>';
+      if (!(q.hideChoiceText && c.figure)) body += '<span class="pq-ctext">' + esc(c.text) + '</span>';
+      return '<div class="pq-opt"><b class="pq-ckey">' + esc(c.key) + '．</b><span class="pq-cbody">' + body + '</span></div>';
+    }).join('') + '</div>';
+  }
+
+  function printQuestionHtml(q) {
+    var html = '<div class="pq pq-' + esc(q.type) + '">';
+    html += '<div class="pq-prompt"><span class="pq-no">' + q.printNo + '．</span><span class="pq-ptext">' + esc(q.prompt) + '</span></div>';
+    if (q.figure) html += '<div class="pq-figure">' + q.figure + '</div>';
+    if (q.type === 'choice') {
+      html += printChoicesHtml(q);
+    } else if (q.type === 'numeric') {
+      html += '<div class="pq-write pq-write-num"><span class="pq-wlabel">答：</span><i class="pq-wline"></i></div>';
+    } else if (q.type === 'short') {
+      html += '<div class="pq-write"><i class="pq-wline"></i><i class="pq-wline"></i><i class="pq-wline"></i></div>';
+    } else {
+      html += '<div class="pq-write"><i class="pq-wline"></i><i class="pq-wline"></i><i class="pq-wline"></i><i class="pq-wline"></i><i class="pq-wline"></i></div>';
+    }
+    html += '</div>';
+    return html;
+  }
+
+  function printKeyHtml(q) {
+    return '<div class="pk-item">' +
+      '<div class="pk-head"><b class="pk-no">' + q.printNo + '．</b>' +
+        '<span class="pk-tag">' + ZT.qtypeLabel(q.type) + '</span>' +
+        '<span class="pk-topic">' + esc(q.topicName) + (q.groupLabel ? ' · ' + esc(q.groupLabel) : '') + '</span>' +
+      '</div>' +
+      '<div class="pk-ans"><span class="pk-label">答案</span>' + esc(q.answer || '') + '</div>' +
+      (q.explanation ? '<div class="pk-exp"><span class="pk-label">解析</span>' + esc(q.explanation) + '</div>' : '') +
+    '</div>';
+  }
+
+  ZT.viewPrint = async function (sessionId) {
+    var data;
+    try {
+      data = await ZT.api('GET', '/api/sessions/' + encodeURIComponent(sessionId) + '/paper');
+    } catch (err) {
+      return '<div class="panel empty-panel"><h2>试卷暂时无法导出</h2><p>' + esc(err.message || '这组练习可能已过期，请重新组卷') + '</p>' +
+        '<div class="actions"><a class="btn primary f" href="#/" data-autofocus>回首页</a><a class="btn f" href="#/study">返回答题</a></div></div>';
+    }
+    var qs = data.questions || [];
+    var items = data.items || [];
+    var names = items.map(function (x) { return x.topicName; });
+    var scope = names.length > 6
+      ? names.slice(0, 6).join('、') + ' 等 ' + names.length + ' 个知识点'
+      : names.join('、');
+    var title = (data.subjectName ? data.subjectName + ' · ' : '') + '自主组卷';
+    var sub = '命题范围：' + scope + ' · 共 ' + data.total + ' 题 · ' + printDate(data.createdAt);
+
+    var groups = [];
+    PRINT_SECS.forEach(function (sec) {
+      var list = qs.filter(function (q) { return q.type === sec.key; });
+      if (list.length) groups.push({ name: sec.name, list: list });
+    });
+    // 按试卷上的印刷顺序（选择题 → 填空题 → 简答题 → 开放题）重新连续编号，答案页沿用同一编号
+    var ordered = [];
+    groups.forEach(function (g) {
+      g.list.forEach(function (q) { q.printNo = ordered.length + 1; ordered.push(q); });
+    });
+    var secHtml = groups.map(function (g, i) {
+      return '<section class="psheet-sec">' +
+        '<h2 class="psheet-sec-title"><span>' + (CN_NUM[i] || (i + 1)) + '、' + g.name + '</span><small>（共 ' + g.list.length + ' 题）</small></h2>' +
+        g.list.map(printQuestionHtml).join('') +
+      '</section>';
+    }).join('');
+
+    var backHref = (ZT.state.session && ZT.state.session.sessionId === sessionId) ? '#/study' : '#/';
+    var backLabel = backHref === '#/study' ? '返回答题' : '回首页';
+
+    return '<div class="print-wrap">' +
+      '<div class="print-bar no-print">' +
+        '<a class="backlink f" href="' + backHref + '">' + ZT.icon('arrowLeft') + ' ' + backLabel + '</a>' +
+        '<div class="print-actions">' +
+          '<button class="btn primary big f" type="button" data-act="print-paper" data-autofocus>' + ZT.icon('download') + ' 打印 / 导出 PDF</button>' +
+        '</div>' +
+        '<p class="print-tip">点「打印 / 导出 PDF」后，在浏览器的打印窗口里把「目标打印机」选为 <b>「另存为 PDF」</b>，纸张 <b>A4</b>，边距保持默认即可保存为 PDF 文件；也可以直接打印纸质版。试卷按 A4 排版，参考答案与解析会自动另起一页。</p>' +
+      '</div>' +
+      '<article class="sheet" id="paper-sheet">' +
+        '<header class="sheet-head">' +
+          '<div class="sh-kicker">知图 · 自主组卷</div>' +
+          '<h1 class="sh-title">' + esc(title) + '</h1>' +
+          '<p class="sh-sub">' + esc(sub) + '</p>' +
+          '<div class="sh-info">' +
+            '<span><em>姓名</em><i></i></span>' +
+            '<span><em>班级</em><i></i></span>' +
+            '<span><em>用时</em><i></i></span>' +
+            '<span><em>得分</em><i></i></span>' +
+          '</div>' +
+          '<p class="sh-note">本卷由「知图」根据所选知识点自动抽题生成；题目由 AI 生成、未经教师审核，仅供学习参考。</p>' +
+        '</header>' +
+        secHtml +
+        '<section class="psheet-key" id="paper-key">' +
+          '<h2 class="psheet-sec-title"><span>参考答案与解析</span><small>（共 ' + ordered.length + ' 题）</small></h2>' +
+          ordered.map(printKeyHtml).join('') +
+        '</section>' +
+      '</article>' +
+    '</div>';
+  };
+
   // ======================= 公共：渲染后钩子 =======================
 
   function bindSearch(id) {

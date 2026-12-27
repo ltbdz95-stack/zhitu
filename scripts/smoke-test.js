@@ -288,6 +288,31 @@ async function answerLoop(sessionId, first, correctFn) {
   ok(sumP.data.recent[0] && sumP.data.recent[0].mode === 'paper' && sumP.data.recent[0].label.indexOf('自主组卷') !== -1, '最近学习记录里有组卷', sumP.data.recent[0]);
   ok(sumP.data.lastStudy && sumP.data.lastStudy.mode === 'paper' && Array.isArray(sumP.data.lastStudy.paperItems) && sumP.data.lastStudy.paperItems.length >= 1, '上次学习记录保存组卷设置，可一键重来', sumP.data.lastStudy);
 
+  console.log('\n[12] 试卷导出（A4 / PDF 数据）');
+  const pExp = await api('POST', '/api/sessions', { profileId: pid, mode: 'paper', items: [
+    { topicId: tA, count: 2, types: ['choice'] },
+    { topicId: tB, count: 2 }
+  ] });
+  ok(pExp.status === 201, '导出用组卷会话创建成功', pExp.data.error);
+  const exp = await api('GET', '/api/sessions/' + pExp.data.sessionId + '/paper');
+  ok(exp.status === 200 && exp.data.mode === 'paper' && exp.data.total === pExp.data.question.total, '导出接口返回整张试卷', exp.data.error || exp.data.total);
+  ok(exp.data.questions.length === exp.data.total && exp.data.questions.every(function (q, i) { return q.number === i + 1; }), '题目连续编号 1..N');
+  ok(exp.data.questions.every(function (q) { return q.prompt && q.answer && q.topicName && q.type; }), '每题都有题干、答案与知识点名');
+  const expChoice = exp.data.questions.filter(function (q) { return q.type === 'choice'; });
+  ok(expChoice.length >= 2 && expChoice.every(function (q) { return Array.isArray(q.choices) && q.choices.length >= 2 && q.choices.some(function (c) { return c.key === String(q.answer).charAt(0); }); }), '选择题带选项，答案与选项对应', expChoice.map(function (q) { return q.answer; }));
+  ok(exp.data.questions.slice(0, 2).every(function (q) { return q.topicId === tA && q.type === 'choice'; }), '导出题目顺序与组卷设置一致');
+  ok(exp.data.items.length === 2 && exp.data.items[0].topicName && exp.data.items[0].count === 2, '导出带命题范围（知识点与题量）', exp.data.items);
+  ok(typeof exp.data.createdAt === 'number' && exp.data.title === '自主组卷', '导出带创建时间与标题');
+  const expAgain = await api('GET', '/api/sessions/' + pExp.data.sessionId + '/paper');
+  ok(expAgain.status === 200 && expAgain.data.questions.map(function (q) { return q.id; }).join() === exp.data.questions.map(function (q) { return q.id; }).join(), '重复导出题目一致（导出不改变试卷）');
+  const expNonPaper = await api('GET', '/api/sessions/' + s3.data.sessionId + '/paper');
+  ok(expNonPaper.status === 400 && expNonPaper.data.error.code === 'not_paper', '非组卷会话导出返回 not_paper', expNonPaper.data);
+  const expMissing = await api('GET', '/api/sessions/nope/paper');
+  ok(expMissing.status === 404 && expMissing.data.error.code === 'session_not_found', '不存在的会话导出返回 404', expMissing.data);
+  const repExp = await answerLoop(pExp.data.sessionId, pExp.data, function () { return true; });
+  const expDone = await api('GET', '/api/sessions/' + pExp.data.sessionId + '/paper');
+  ok(repExp.status === 'done' && expDone.status === 200 && expDone.data.total === exp.data.total, '交卷后仍可导出试卷', expDone.data.error || expDone.data.total);
+
   console.log('\n结果：' + passed + ' 项通过，' + failed + ' 项失败');
   process.exit(failed ? 1 : 0);
 })().catch(function (e) {

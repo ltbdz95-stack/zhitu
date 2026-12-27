@@ -326,6 +326,50 @@ function sessionView(session, opts) {
   return Object.assign(base, { status: 'ask', question: presentCurrent(session), progress: progressOf(session) });
 }
 
+// ================= 试卷导出（自主组卷） =================
+
+/**
+ * 导出整张试卷所需的数据（题干、选项、图形、答案与解析），供前端 A4 模板渲染并打印为 PDF。
+ * 组卷会话在内存里保留，作答前 / 作答中 / 交卷后都可以导出。
+ */
+function paperView(sessionId) {
+  var session = getSession(sessionId);
+  if (session.mode !== 'paper') throw httpError(400, 'not_paper', '只有自主组卷可以导出试卷');
+  var items = (session.config && session.config.items) || [];
+  var questions = session.queue.map(function (qid, i) {
+    var q = store.questionsById[qid];
+    var t = store.topicMap[q.topicId];
+    var v = quiz.questionView(q);
+    v.number = i + 1;
+    v.topicName = t.name;
+    v.groupLabel = t.groupLabel;
+    v.subject = t.subject;
+    v.subjectName = t.subjectName;
+    v.answer = quiz.answerText(q);
+    v.explanation = q.explanation || '';
+    return v;
+  });
+  var profile = profiles.getProfile(session.profileId);
+  return {
+    sessionId: session.id,
+    mode: 'paper',
+    title: session.title,
+    subtitle: session.subtitle,
+    subject: session.subject,
+    subjectName: session.subjectName,
+    createdAt: session.createdAt,
+    items: items.map(function (x) {
+      return {
+        topicId: x.topicId, topicName: x.topicName, count: x.count,
+        requested: x.requested, types: x.types || []
+      };
+    }),
+    total: questions.length,
+    profileName: profile ? profile.name : null,
+    questions: questions
+  };
+}
+
 // ================= 诊断引擎 =================
 
 function inStack(session, topicId) {
@@ -701,6 +745,7 @@ function applyJudgement(session, q, correct, meta) {
 module.exports = {
   createSession: createSession,
   getSessionView: function (sessionId) { return sessionView(getSession(sessionId)); },
+  getPaperView: paperView,
   submitAnswer: submitAnswer,
   MAX_DIAGNOSE_QUESTIONS: MAX_DIAGNOSE_QUESTIONS
 };

@@ -71,7 +71,8 @@
     refresh: '<svg viewBox="0 0 24 24" width="1.1em" height="1.1em" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 11a8 8 0 10-2.3 5.7"/><path d="M20 5v6h-6"/></svg>',
     play: '<svg viewBox="0 0 24 24" width="1.1em" height="1.1em" fill="currentColor" aria-hidden="true"><path d="M7 5l12 7-12 7z"/></svg>',
     flame: '<svg viewBox="0 0 24 24" width="1.1em" height="1.1em" fill="currentColor" aria-hidden="true"><path d="M12 2c1 4 5 5.5 5 10a5 5 0 01-10 0c0-1.8.7-3 1.6-4.2.3 1.2.9 1.7 1.5 2.1C10.4 7 11 4.4 12 2z"/></svg>',
-    fullscreen: '<svg viewBox="0 0 24 24" width="1.1em" height="1.1em" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"/></svg>'
+    fullscreen: '<svg viewBox="0 0 24 24" width="1.1em" height="1.1em" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"/></svg>',
+    download: '<svg viewBox="0 0 24 24" width="1.1em" height="1.1em" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 4v11"/><path d="M7.5 11l4.5 4.5 4.5-4.5"/><path d="M5 19.5h14"/></svg>'
   };
   ZT.icon = function (name) { return ICONS[name] || ''; };
 
@@ -214,6 +215,7 @@
     if (parts[0] === 'paper' && parts[1]) return { name: 'paper', code: parts[1], grade: parts[2] || null, parts: parts, query: query };
     if (parts[0] === 't' && parts[1]) return { name: 'topic', id: parts[1], parts: parts, query: query };
     if (parts[0] === 'study') return { name: 'study', parts: parts, query: query };
+    if (parts[0] === 'print' && parts[1]) return { name: 'print', sessionId: parts[1], parts: parts, query: query };
     if (parts[0] === 'wrong') return { name: 'wrong', parts: parts, query: query };
     if (parts[0] === 'me') return { name: 'me', parts: parts, query: query };
     if (parts[0] === 'search') return { name: 'search', q: parts[1] || query.q || '', parts: parts, query: query };
@@ -237,7 +239,7 @@
 
   ZT.highlightNav = function () {
     var r = ZT.state.route || { name: 'home' };
-    var map = { home: 'home', subject: 'home', paper: 'home', topic: 'home', search: 'home', study: 'home', wrong: 'wrong', me: 'me' };
+    var map = { home: 'home', subject: 'home', paper: 'home', topic: 'home', search: 'home', study: 'home', print: 'home', wrong: 'wrong', me: 'me' };
     ZT.$$('.navlink').forEach(function (a) {
       a.classList.toggle('active', a.getAttribute('data-nav') === map[r.name]);
     });
@@ -387,6 +389,7 @@
       else if (r.name === 'paper') task = ZT.viewPaper(r.code, r.grade);
       else if (r.name === 'topic') task = ZT.viewTopic(r.id);
       else if (r.name === 'study') task = ZT.viewStudy();
+      else if (r.name === 'print') task = ZT.viewPrint(r.sessionId);
       else if (r.name === 'wrong') task = ZT.viewWrong();
       else if (r.name === 'me') task = ZT.viewMe();
       else if (r.name === 'search') task = ZT.viewSearch(r.q);

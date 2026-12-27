@@ -174,6 +174,9 @@
     'exit-study': function () {
       ZT.exitStudy();
     },
+    'print-paper': function () {
+      try { window.print(); } catch (e) { ZT.toast('当前浏览器不支持直接打印，请用浏览器菜单里的「打印」', 'warn'); }
+    },
     'wrong-remove': function (el) {
       var qid = el.getAttribute('data-qid');
       var pid = ZT.state.profileId;

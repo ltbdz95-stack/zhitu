@@ -327,6 +327,9 @@ async function handleApi(req, res, url) {
       var out = session.submitAnswer(parts[2], b3);
       return sendJson(res, 200, out);
     }
+    if (parts.length === 4 && parts[3] === 'paper' && method === 'GET') {
+      return sendJson(res, 200, session.getPaperView(parts[2]));
+    }
   }
 
   return sendError(res, 404, 'not_found', '接口不存在');
