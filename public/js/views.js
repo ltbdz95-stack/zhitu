@@ -24,7 +24,7 @@
   function recentItems(list) {
     if (!list || !list.length) return '<p class="muted">还没有学习记录。挑一个学科，从诊断或练习开始吧。</p>';
     return '<div class="recent-list">' + list.map(function (r) {
-      var modeTxt = r.mode === 'diagnose' ? '诊断' : r.mode === 'review' ? '复习' : '练习';
+      var modeTxt = r.mode === 'diagnose' ? '诊断' : r.mode === 'review' ? '复习' : r.mode === 'paper' ? '组卷' : '练习';
       var score = r.total ? ('答对 ' + r.score + ' / ' + r.total) : '';
       var outcome = r.mode === 'diagnose'
         ? (r.outcome === 'mastered' ? '已通过' : r.outcome === 'weak' ? '待巩固' : '未查完')
@@ -73,7 +73,7 @@
 
     var resumeBtn = '';
     if (last && last.mode) {
-      var resumeLabel = last.mode === 'diagnose' ? '继续上次：诊断「' + (last.label || '') + '」' : last.mode === 'review' ? '继续上次：错题复习' : '继续上次：' + (last.label || '练习');
+      var resumeLabel = last.mode === 'diagnose' ? '继续上次：诊断「' + (last.label || '') + '」' : last.mode === 'review' ? '继续上次：错题复习' : last.mode === 'paper' ? '继续上次：自主组卷' : '继续上次：' + (last.label || '练习');
       resumeBtn = '<button class="btn f hero-resume" type="button" data-act="resume-last">' + ZT.icon('refresh') + ' ' + esc(resumeLabel) + '</button>';
     }
 
@@ -208,10 +208,13 @@
       '<div class="grade-tabs" role="tablist">' + tabs + '</div>' +
       '<div class="list-toolbar">' +
         '<div class="lt-left"><b>' + esc(active.label) + '</b><span>' + active.count + ' 个知识点 · 按教材章节排列</span></div>' +
-        '<button class="btn primary f" type="button" data-act="practice-grade" data-subject="' + code + '" data-grade="' + esc(active.label) + '">' + ZT.icon('play') + ' 随机练习本册</button>' +
+        '<div class="lt-actions">' +
+          '<button class="btn f" type="button" data-act="open-paper" data-subject="' + code + '" data-grade="' + esc(active.label) + '">' + ZT.icon('check') + ' 自主组卷</button>' +
+          '<button class="btn primary f" type="button" data-act="practice-grade" data-subject="' + code + '" data-grade="' + esc(active.label) + '">' + ZT.icon('play') + ' 随机练习本册</button>' +
+        '</div>' +
       '</div>' +
       '<div class="chapters">' + chaptersHtml + '</div>' +
-      '<p class="foot-note">先修关系与题目由 AI 生成、未经教师审核，仅供学习参考。点「随机练习本册」会从本册每题里随机抽题。</p>';
+      '<p class="foot-note">先修关系与题目由 AI 生成、未经教师审核，仅供学习参考。点「随机练习本册」会从本册每题里随机抽题；点「自主组卷」可以自己挑知识点，并为每个知识点设定题量和题型。</p>';
   };
 
   // ======================= 知识点详情 =======================
@@ -544,6 +547,203 @@
       '<p class="ph-sub">' + (query ? '找到 ' + results.length + ' 个相关知识点' : '输入关键词查找知识点') + '</p></div></div></div></div>' +
       searchFormHtml(query, 'search-page') +
       listHtml;
+  };
+
+  // ======================= 自主组卷 =======================
+
+  var PAPER_TYPE_KEYS = ['choice', 'numeric', 'short', 'self'];
+  var PAPER_MAX_ITEMS = 40;
+  var PAPER_MAX_PER_TOPIC = 20;
+  var PAPER_MAX_TOTAL = 60;
+
+  function paperState(code) {
+    if (!ZT._paper || ZT._paper.subject !== code) {
+      ZT._paper = { subject: code, sel: {}, active: null };
+    }
+    return ZT._paper;
+  }
+
+  function paperAvailable(t, types) {
+    var qt = (t && t.questionTypes) || {};
+    var total = 0;
+    for (var i = 0; i < PAPER_TYPE_KEYS.length; i++) {
+      var k = PAPER_TYPE_KEYS[i];
+      if (!types || !types.length || types.indexOf(k) !== -1) total += (qt[k] || 0);
+    }
+    return total;
+  }
+
+  function paperTotalCount(sel) {
+    var n = 0;
+    Object.keys(sel).forEach(function (id) { n += sel[id].count; });
+    return n;
+  }
+
+  function paperTypeSummary(qtypes) {
+    var parts = [];
+    PAPER_TYPE_KEYS.forEach(function (k) {
+      var n = (qtypes && qtypes[k]) || 0;
+      if (n) parts.push(ZT.qtypeLabel(k) + ' ' + n);
+    });
+    return parts.length ? parts.join(' · ') : '暂无题目';
+  }
+
+  function paperCardHtml(t, sel, auto, totalCount) {
+    var entry = sel[t.id];
+    var on = !!entry;
+    var qc = t.questionCount || 0;
+    var qtypes = t.questionTypes || {};
+    if (!qc) {
+      return '<div class="paper-topic disabled" data-topic="' + t.id + '">' +
+        '<div class="pt-head"><span class="pt-box" aria-hidden="true"></span>' +
+        '<div class="pt-name"><h4>' + esc(t.name) + '</h4><span class="pt-meta">' + esc(t.domain) + ' · ' + ZT.typeLabel(t.type) + ' · 暂无题目</span></div></div>' +
+      '</div>';
+    }
+    var head = '<div class="pt-head">' +
+      '<button class="pt-box f' + (on ? ' on' : '') + '" type="button" data-act="paper-toggle" data-topic="' + t.id + '" aria-pressed="' + (on ? 'true' : 'false') + '" aria-label="' + (on ? '移出组卷：' : '加入组卷：') + esc(t.name) + '" data-fk="toggle:' + t.id + '"' + (auto ? ' data-autofocus' : '') + '>' + (on ? ZT.icon('check') : '') + '</button>' +
+      '<div class="pt-name"><h4>' + esc(t.name) + '</h4><span class="pt-meta">' + esc(t.domain) + ' · ' + ZT.typeLabel(t.type) + ' · 共 ' + qc + ' 题</span></div>' +
+    '</div>';
+    if (!on) {
+      return '<div class="paper-topic" data-topic="' + t.id + '">' + head +
+        '<div class="pt-foot"><span class="pt-add">' + ZT.icon('check') + ' 加入组卷</span><span class="pt-types-sum">' + esc(paperTypeSummary(qtypes)) + '</span></div>' +
+      '</div>';
+    }
+    var avail = paperAvailable(t, entry.types);
+    var max = Math.min(PAPER_MAX_PER_TOPIC, avail);
+    if (max < 1) max = 1;
+    var typeBtns = PAPER_TYPE_KEYS.map(function (k) {
+      var n = qtypes[k] || 0;
+      var active = entry.types.indexOf(k) !== -1;
+      return '<button class="ptype f' + (active ? ' on' : '') + '" type="button" data-act="paper-type" data-topic="' + t.id + '" data-type="' + k + '" data-fk="type:' + k + ':' + t.id + '" aria-pressed="' + (active ? 'true' : 'false') + '"' + (n ? '' : ' disabled') + '>' +
+        ZT.qtypeLabel(k) + ' <em>' + n + '</em></button>';
+    }).join('');
+    var typeHint = entry.types.length ? ('已限定 ' + entry.types.length + ' 种题型') : '不限题型（该知识点的全部题型）';
+    var atTotal = totalCount >= PAPER_MAX_TOTAL;
+    return '<div class="paper-topic selected" data-topic="' + t.id + '">' + head +
+      '<div class="pt-controls">' +
+        '<div class="pt-row"><span class="pt-label">题量</span>' +
+          '<div class="stepper">' +
+            '<button class="step f" type="button" data-act="paper-count" data-topic="' + t.id + '" data-delta="-1" data-fk="minus:' + t.id + '"' + (entry.count <= 1 ? ' disabled' : '') + ' aria-label="减少一题">−</button>' +
+            '<b class="step-val">' + entry.count + '</b>' +
+            '<button class="step f" type="button" data-act="paper-count" data-topic="' + t.id + '" data-delta="1" data-fk="plus:' + t.id + '"' + (entry.count >= max || atTotal ? ' disabled' : '') + ' aria-label="增加一题">+</button>' +
+          '</div>' +
+          '<span class="pt-avail">当前题型可选 ' + avail + ' 题</span>' +
+        '</div>' +
+        '<div class="pt-row"><span class="pt-label">题型</span><div class="pt-types">' + typeBtns + '</div></div>' +
+        '<div class="pt-tip">' + typeHint + '；点已选题型可取消，全部取消即不限题型</div>' +
+      '</div>' +
+    '</div>';
+  }
+
+  function paperBarHtml(sel) {
+    var ids = Object.keys(sel);
+    var total = paperTotalCount(sel);
+    var over = ids.length > PAPER_MAX_ITEMS || total > PAPER_MAX_TOTAL;
+    var chips = ids.map(function (id) {
+      var e = sel[id];
+      return '<button class="pb-chip f" type="button" data-act="paper-toggle" data-topic="' + id + '" data-fk="chip:' + id + '" title="点击移出组卷">' +
+        esc(e.name || id) + ' <em>' + e.count + '</em> ' + ZT.icon('cross') + '</button>';
+    }).join('');
+    var canStart = ids.length > 0 && !over;
+    return '<div class="pb-info"><b>已选 ' + ids.length + ' 个知识点</b><span>共 ' + total + ' 题' + (over ? ' · 超出上限' : '') + '</span></div>' +
+      (ids.length ? '<div class="pb-chips">' + chips + '</div>' : '<div class="pb-empty">在下面勾选知识点，再为每个知识点设定题量和题型</div>') +
+      '<div class="pb-actions">' +
+        (ids.length ? '<button class="btn ghost f" type="button" data-act="paper-clear">清空</button>' : '') +
+        '<button class="btn primary big f" type="button" data-act="paper-start"' + (canStart ? '' : ' disabled') + '>' + ZT.icon('play') + ' 开始组卷</button>' +
+      '</div>';
+  }
+
+  ZT.paperAvailable = paperAvailable;
+  ZT.paperTotalCount = paperTotalCount;
+
+  ZT.paperFindTopic = function (id) {
+    var ps = ZT._paper;
+    if (!ps || !ps.active) return null;
+    for (var i = 0; i < ps.active.chapters.length; i++) {
+      var ts = ps.active.chapters[i].topics;
+      for (var j = 0; j < ts.length; j++) if (ts[j].id === id) return ts[j];
+    }
+    return null;
+  };
+
+  ZT.paperRefresh = function (focusKey) {
+    var ps = ZT._paper;
+    if (!ps || !ps.active) return;
+    var sel = ps.sel;
+    var total = paperTotalCount(sel);
+    var body = document.getElementById('paper-body');
+    var bar = document.getElementById('paper-bar');
+    if (body) {
+      body.innerHTML = ps.active.chapters.map(function (ch) {
+        return '<section class="chapter">' +
+          '<div class="chapter-head"><h3>' + esc(ch.title) + '</h3><span>' + ch.topics.length + ' 个知识点</span></div>' +
+          '<div class="topic-grid paper-grid">' + ch.topics.map(function (t) { return paperCardHtml(t, sel, false, total); }).join('') + '</div>' +
+          '</section>';
+      }).join('');
+    }
+    if (bar) bar.innerHTML = paperBarHtml(sel);
+    var target = null;
+    if (focusKey) target = document.querySelector('[data-fk="' + focusKey + '"]');
+    if (target && target.disabled) target = null;
+    if (!target && focusKey) {
+      var parts = focusKey.split(':');
+      var tid = parts[parts.length - 1];
+      target = document.querySelector('#paper-body [data-fk="toggle:' + tid + '"]');
+      if (target && target.disabled) target = null;
+    }
+    if (!target) target = document.querySelector('#paper-body .f:not([disabled])') || document.querySelector('#paper-bar .f:not([disabled])');
+    if (target) ZT.focusEl(target);
+  };
+
+  ZT.viewPaper = async function (code, grade) {
+    await ZT.fetchMeta();
+    var data = await ZT.fetchSubject(code);
+    var meta = data.meta;
+    var sub = { color: meta.color, short: meta.short, name: meta.name, tint: meta.tint };
+    var groups = data.groups;
+    if (!groups.length) return '<div class="panel"><h2>暂无内容</h2></div>';
+
+    var active = null;
+    var saved = null;
+    try { saved = window.localStorage.getItem('zhitu.grade.' + code); } catch (e) { saved = null; }
+    var want = grade || saved;
+    if (want) active = groups.filter(function (g) { return g.label === want; })[0] || null;
+    if (!active) active = groups[0];
+
+    var ps = paperState(code);
+    ps.active = active;
+    var sel = ps.sel;
+
+    var tabs = groups.map(function (g) {
+      var on = g.label === active.label;
+      return '<a class="gtab f' + (on ? ' active' : '') + '" href="#/paper/' + code + '/' + encodeURIComponent(g.label) + '" data-grade="' + esc(g.label) + '">' +
+        esc(g.label) + '<em>' + g.count + '</em></a>';
+    }).join('');
+
+    var firstSelectable = true;
+    var chaptersHtml = active.chapters.map(function (ch) {
+      var cards = ch.topics.map(function (t) {
+        var auto = false;
+        if (firstSelectable && (t.questionCount || 0) > 0) { firstSelectable = false; auto = true; }
+        return paperCardHtml(t, sel, auto, paperTotalCount(sel));
+      }).join('');
+      return '<section class="chapter">' +
+        '<div class="chapter-head"><h3>' + esc(ch.title) + '</h3><span>' + ch.topics.length + ' 个知识点</span></div>' +
+        '<div class="topic-grid paper-grid">' + cards + '</div>' +
+        '</section>';
+    }).join('');
+
+    return '' +
+      '<div class="page-head">' +
+        '<a class="backlink f" href="#/s/' + code + '/' + encodeURIComponent(active.label) + '">' + ZT.icon('arrowLeft') + ' ' + esc(meta.name) + ' · ' + esc(active.label) + '</a>' +
+        '<div class="ph-row">' +
+          '<div class="ph-title">' + tile(sub) + '<div><h1>自主组卷</h1><p class="ph-sub">' + esc(meta.name) + ' · 勾选知识点，为每个知识点分别设定题量和题型；可切换册次跨册选题</p></div></div>' +
+        '</div>' +
+      '</div>' +
+      '<div class="grade-tabs" role="tablist">' + tabs + '</div>' +
+      '<div class="paper-bar" id="paper-bar">' + paperBarHtml(sel) + '</div>' +
+      '<div class="chapters" id="paper-body">' + chaptersHtml + '</div>' +
+      '<p class="foot-note">每个知识点最多抽 ' + PAPER_MAX_PER_TOPIC + ' 题，一张卷最多 ' + PAPER_MAX_TOTAL + ' 题、' + PAPER_MAX_ITEMS + ' 个知识点。题目由 AI 生成、未经教师审核，仅供学习参考。</p>';
   };
 
   // ======================= 公共：渲染后钩子 =======================

@@ -211,6 +211,7 @@
     });
     if (!parts.length) return { name: 'home', parts: parts, query: query };
     if (parts[0] === 's' && parts[1]) return { name: 'subject', code: parts[1], grade: parts[2] || null, parts: parts, query: query };
+    if (parts[0] === 'paper' && parts[1]) return { name: 'paper', code: parts[1], grade: parts[2] || null, parts: parts, query: query };
     if (parts[0] === 't' && parts[1]) return { name: 'topic', id: parts[1], parts: parts, query: query };
     if (parts[0] === 'study') return { name: 'study', parts: parts, query: query };
     if (parts[0] === 'wrong') return { name: 'wrong', parts: parts, query: query };
@@ -236,7 +237,7 @@
 
   ZT.highlightNav = function () {
     var r = ZT.state.route || { name: 'home' };
-    var map = { home: 'home', subject: 'home', topic: 'home', search: 'home', study: 'home', wrong: 'wrong', me: 'me' };
+    var map = { home: 'home', subject: 'home', paper: 'home', topic: 'home', search: 'home', study: 'home', wrong: 'wrong', me: 'me' };
     ZT.$$('.navlink').forEach(function (a) {
       a.classList.toggle('active', a.getAttribute('data-nav') === map[r.name]);
     });
@@ -383,6 +384,7 @@
     try {
       if (r.name === 'home') task = ZT.viewHome();
       else if (r.name === 'subject') task = ZT.viewSubject(r.code, r.grade);
+      else if (r.name === 'paper') task = ZT.viewPaper(r.code, r.grade);
       else if (r.name === 'topic') task = ZT.viewTopic(r.id);
       else if (r.name === 'study') task = ZT.viewStudy();
       else if (r.name === 'wrong') task = ZT.viewWrong();

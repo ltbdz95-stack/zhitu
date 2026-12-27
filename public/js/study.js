@@ -5,7 +5,7 @@
   var ZT = window.ZT;
   var esc = ZT.esc;
 
-  var MODE_BADGE = { diagnose: '前置诊断', practice: '练习', review: '错题复习' };
+  var MODE_BADGE = { diagnose: '前置诊断', practice: '练习', paper: '自主组卷', review: '错题复习' };
 
   function diffDots(d) {
     var n = ({ basic: 1, standard: 2, advanced: 3, challenge: 4 })[d] || 1;
@@ -444,8 +444,9 @@
     }
 
     html += '<div class="report-actions">' +
-      '<button class="btn primary big f" type="button" data-act="retry-session" data-autofocus>' + ZT.icon('refresh') + ' 再来一组</button>' +
+      '<button class="btn primary big f" type="button" data-act="retry-session" data-autofocus>' + ZT.icon('refresh') + ' ' + (r.mode === 'paper' ? '再组一张' : '再来一组') + '</button>' +
       (r.mode === 'review' ? '<a class="btn f" href="#/wrong">回错题本</a>' : '<a class="btn f" href="#/wrong">看错题本</a>') +
+      (r.mode === 'paper' && r.subject ? '<a class="btn f" href="#/paper/' + r.subject + '">重新组卷</a>' : '') +
       (r.targetId ? '<a class="btn f" href="#/t/' + r.targetId + '">回到知识点</a>' : '') +
       '<a class="btn ghost f" href="#/">回首页</a>' +
     '</div></div>';
@@ -462,7 +463,7 @@
     }
     if (s.stage === 'loading') {
       var p = s.params || {};
-      var d = p.mode === 'diagnose' ? '前置诊断' : p.mode === 'review' ? '错题复习' : '练习';
+      var d = p.mode === 'diagnose' ? '前置诊断' : p.mode === 'review' ? '错题复习' : p.mode === 'paper' ? '自主组卷' : '练习';
       return '<div class="study-wrap"><div class="panel loading-panel"><div class="spinner"></div><h2>正在准备题目…</h2><p class="muted">' + d + ' · 正在从题库里抽题</p></div></div>';
     }
 

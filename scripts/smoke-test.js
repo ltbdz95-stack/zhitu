@@ -214,6 +214,80 @@ async function answerLoop(sessionId, first, correctFn) {
   const empty = await api('POST', '/api/sessions/' + s1.data.sessionId + '/answer', {});
   ok(empty.status === 409, '已结束的会话返回 409', empty.status);
 
+  console.log('\n[11] 自主组卷');
+  const svTopic = subj.data.groups[0].chapters[0].topics[0];
+  ok(typeof svTopic.questionCount === 'number' && svTopic.questionTypes && typeof svTopic.questionTypes.choice === 'number', '学科接口返回每个知识点的题量与题型分布', svTopic);
+
+  const typeCount = {};
+  questions.forEach(function (q) {
+    const m = typeCount[q.topicId] = typeCount[q.topicId] || { total: 0, types: {} };
+    m.total++; m.types[q.type] = (m.types[q.type] || 0) + 1;
+  });
+  const topicsRaw = JSON.parse(fs.readFileSync(path.join(__dirname, '..', 'data', 'topics.json'), 'utf8'));
+  const subjectOf = {};
+  topicsRaw.forEach(function (t) { const s = t.subject || 'math'; subjectOf[t.id] = s; });
+  const mathIds = Object.keys(typeCount).filter(function (id) { return subjectOf[id] === 'math'; });
+  const tA = mathIds.find(function (id) { return (typeCount[id].types.choice || 0) >= 2; });
+  const tB = mathIds.find(function (id) {
+    if (id === tA || typeCount[id].total < 3) return false;
+    return ((typeCount[id].types.numeric || 0) + (typeCount[id].types.short || 0) + (typeCount[id].types.self || 0)) >= 2;
+  }) || mathIds.find(function (id) { return id !== tA && typeCount[id].total >= 2; });
+  const tC = mathIds.find(function (id) { return (typeCount[id].types.choice || 0) >= 1; });
+  const tD = mathIds.find(function (id) { return (typeCount[id].types.choice || 0) === 1; }) ||
+    mathIds.find(function (id) { return (typeCount[id].types.numeric || 0) === 1; });
+  const dType = (typeCount[tD].types.choice === 1) ? 'choice' : 'numeric';
+  const cntB = Math.min(3, typeCount[tB].total);
+  const totalAB = 2 + cntB;
+
+  const p1 = await api('POST', '/api/sessions', { profileId: pid, mode: 'paper', items: [
+    { topicId: tA, count: 2, types: ['choice'] },
+    { topicId: tB, count: 3 }
+  ] });
+  ok(p1.status === 201 && p1.data.mode === 'paper' && p1.data.status === 'ask', '组卷会话创建成功', p1.data.error || p1.data);
+  ok(p1.data.title === '自主组卷' && p1.data.question.total === totalAB, '组卷共 ' + totalAB + ' 题', p1.data.question && p1.data.question.total);
+  ok(p1.data.question.answer === undefined && p1.data.question.explanation === undefined, '组卷题目视图不泄露答案与解析');
+  ok(p1.data.question.type === 'choice' && p1.data.question.topicId === tA, '第一题来自第一个知识点，且题型为所选的选择题', { t: p1.data.question.type, tid: p1.data.question.topicId });
+  ok(p1.data.config.items.length === 2 && p1.data.config.items[0].count === 2 && p1.data.config.items[0].types.join(',') === 'choice', 'config 记录每个知识点的题量与题型', p1.data.config.items);
+  const seenP = [];
+  const repP1 = await answerLoop(p1.data.sessionId, p1.data, function (q) { seenP.push({ topicId: q.topicId, type: q.type }); return true; });
+  const aPart = seenP.filter(function (x) { return x.topicId === tA; });
+  const bPart = seenP.filter(function (x) { return x.topicId === tB; });
+  ok(aPart.length === 2 && aPart.every(function (x) { return x.type === 'choice'; }), '知识点 A 只抽 2 道选择题', aPart);
+  ok(bPart.length === cntB, '知识点 B 抽到 ' + cntB + ' 题', bPart.length);
+  ok(repP1.report && repP1.report.mode === 'paper' && repP1.report.correct === totalAB && repP1.report.total === totalAB, '组卷报告 mode=paper 且全部答对', repP1.report && { m: repP1.report.mode, c: repP1.report.correct, t: repP1.report.total });
+  ok(repP1.report.accuracy === 100 && repP1.report.title.indexOf('全部答对') !== -1, '组卷报告正确率 100%', repP1.report.title);
+  ok(repP1.report.subject === 'math' && repP1.report.subjectName === '数学', '同一学科组卷时报告带学科信息', { s: repP1.report.subject, n: repP1.report.subjectName });
+
+  const wbBefore = await api('GET', '/api/profiles/' + pid + '/wrongbook');
+  const p2 = await api('POST', '/api/sessions', { profileId: pid, mode: 'paper', items: [{ topicId: tC, count: 1, types: ['choice'] }] });
+  ok(p2.status === 201 && p2.data.question.total === 1, '只选选择题的组卷 1 题', p2.data.error || (p2.data.question && p2.data.question.total));
+  const repP2 = await answerLoop(p2.data.sessionId, p2.data, function () { return false; });
+  ok(repP2.report && repP2.report.correct === 0 && repP2.report.wrongTopics.length === 1, '组卷答错写入报告', repP2.report && { c: repP2.report.correct, w: repP2.report.wrongTopics.length });
+  const wbAfter = await api('GET', '/api/profiles/' + pid + '/wrongbook');
+  ok(wbAfter.data.active === wbBefore.data.active + 1, '组卷答错的题进入错题本', { before: wbBefore.data.active, after: wbAfter.data.active });
+
+  const p3 = await api('POST', '/api/sessions', { profileId: pid, mode: 'paper', items: [{ topicId: tD, count: 3, types: [dType] }] });
+  ok(p3.status === 201 && p3.data.question.total === 1 && p3.data.config.items[0].requested === 3 && p3.data.subtitle.indexOf('题量不足') !== -1, '题量不足时按实际可用题数抽取并提示', p3.data.error || { t: p3.data.question && p3.data.question.total, sub: p3.data.subtitle });
+
+  const pEmpty = await api('POST', '/api/sessions', { profileId: pid, mode: 'paper', items: [] });
+  ok(pEmpty.status === 400 && pEmpty.data.error.code === 'empty_paper', '未选知识点返回 empty_paper', pEmpty.data);
+  const pNoTopic = await api('POST', '/api/sessions', { profileId: pid, mode: 'paper', items: [{ topicId: 'zzz', count: 1 }] });
+  ok(pNoTopic.status === 404 && pNoTopic.data.error.code === 'topic_not_found', '组卷里不存在的知识点返回 404', pNoTopic.data);
+  const pBadCount = await api('POST', '/api/sessions', { profileId: pid, mode: 'paper', items: [{ topicId: tA, count: 0 }] });
+  ok(pBadCount.status === 400 && pBadCount.data.error.code === 'bad_count', '题量 0 返回 bad_count', pBadCount.data);
+  const pBadCount2 = await api('POST', '/api/sessions', { profileId: pid, mode: 'paper', items: [{ topicId: tA, count: 21 }] });
+  ok(pBadCount2.status === 400 && pBadCount2.data.error.code === 'bad_count', '单个知识点题量超过 20 返回 bad_count', pBadCount2.data);
+  const pDup = await api('POST', '/api/sessions', { profileId: pid, mode: 'paper', items: [{ topicId: tA, count: 1 }, { topicId: tA, count: 1 }] });
+  ok(pDup.status === 400 && pDup.data.error.code === 'duplicate_topic', '重复知识点返回 duplicate_topic', pDup.data);
+  const pTooTotal = await api('POST', '/api/sessions', { profileId: pid, mode: 'paper', items: mathIds.slice(0, 4).map(function (id) { return { topicId: id, count: 20 }; }) });
+  ok(pTooTotal.status === 400 && pTooTotal.data.error.code === 'too_many_total', '总题数超过 60 返回 too_many_total', pTooTotal.data);
+  const pTooMany = await api('POST', '/api/sessions', { profileId: pid, mode: 'paper', items: new Array(41).fill({ topicId: tA, count: 1 }) });
+  ok(pTooMany.status === 400 && pTooMany.data.error.code === 'too_many_items', '知识点超过 40 个返回 too_many_items', pTooMany.data);
+
+  const sumP = await api('GET', '/api/profiles/' + pid + '/summary');
+  ok(sumP.data.recent[0] && sumP.data.recent[0].mode === 'paper' && sumP.data.recent[0].label.indexOf('自主组卷') !== -1, '最近学习记录里有组卷', sumP.data.recent[0]);
+  ok(sumP.data.lastStudy && sumP.data.lastStudy.mode === 'paper' && Array.isArray(sumP.data.lastStudy.paperItems) && sumP.data.lastStudy.paperItems.length >= 1, '上次学习记录保存组卷设置，可一键重来', sumP.data.lastStudy);
+
   console.log('\n结果：' + passed + ' 项通过，' + failed + ' 项失败');
   process.exit(failed ? 1 : 0);
 })().catch(function (e) {

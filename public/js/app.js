@@ -73,11 +73,94 @@
       var last = sum && sum.lastStudy;
       if (!last || !last.mode) { ZT.toast('还没有可以继续的学习记录', 'warn'); return; }
       if (last.mode === 'diagnose' && last.targetId) ZT.startSession({ mode: 'diagnose', targetId: last.targetId });
+      else if (last.mode === 'paper' && last.paperItems && last.paperItems.length) ZT.startSession({ mode: 'paper', items: last.paperItems });
       else if (last.mode === 'practice') ZT.startSession({ mode: 'practice', subject: last.subject || 'math', grade: last.gradeName || last.grade || null, targetId: last.targetId || null });
       else ZT.startSession({ mode: 'review', subject: last.subject || null });
     },
     'practice-grade': function (el) {
       ZT.startSession({ mode: 'practice', subject: el.getAttribute('data-subject'), grade: el.getAttribute('data-grade') });
+    },
+    'open-paper': function (el) {
+      var subject = el.getAttribute('data-subject');
+      var grade = el.getAttribute('data-grade');
+      ZT._paper = { subject: subject, sel: {}, active: null };
+      ZT.go('#/paper/' + subject + (grade ? '/' + encodeURIComponent(grade) : ''));
+    },
+    'paper-toggle': function (el) {
+      var ps = ZT._paper;
+      if (!ps) return;
+      var tid = el.getAttribute('data-topic');
+      if (ps.sel[tid]) {
+        delete ps.sel[tid];
+        ZT.paperRefresh('toggle:' + tid);
+        return;
+      }
+      if (Object.keys(ps.sel).length >= 40) { ZT.toast('一张卷最多选 40 个知识点', 'warn'); return; }
+      var t = ZT.paperFindTopic(tid);
+      if (!t) return;
+      var avail = ZT.paperAvailable(t, []);
+      if (!avail) { ZT.toast('这个知识点暂时没有题目', 'warn'); return; }
+      ps.sel[tid] = { count: Math.min(3, avail, 20), types: [], name: t.name };
+      ZT.paperRefresh('toggle:' + tid);
+    },
+    'paper-count': function (el) {
+      var ps = ZT._paper;
+      if (!ps) return;
+      var tid = el.getAttribute('data-topic');
+      var e = ps.sel[tid];
+      if (!e) return;
+      var t = ZT.paperFindTopic(tid);
+      if (!t) return;
+      var delta = parseInt(el.getAttribute('data-delta'), 10) || 0;
+      var max = Math.min(20, ZT.paperAvailable(t, e.types));
+      var next = e.count + delta;
+      if (next < 1) next = 1;
+      if (next > max) { ZT.toast('这个知识点当前题型最多可选 ' + max + ' 题', 'warn'); return; }
+      if (delta > 0 && ZT.paperTotalCount(ps.sel) >= 60) { ZT.toast('一张卷最多 60 题，先减少其他知识点的题量', 'warn'); return; }
+      e.count = next;
+      ZT.paperRefresh((delta > 0 ? 'plus:' : 'minus:') + tid);
+    },
+    'paper-type': function (el) {
+      var ps = ZT._paper;
+      if (!ps) return;
+      var tid = el.getAttribute('data-topic');
+      var type = el.getAttribute('data-type');
+      var e = ps.sel[tid];
+      if (!e) return;
+      var t = ZT.paperFindTopic(tid);
+      if (!t) return;
+      var idx = e.types.indexOf(type);
+      if (idx === -1) e.types.push(type);
+      else e.types.splice(idx, 1);
+      var order = ['choice', 'numeric', 'short', 'self'];
+      e.types.sort(function (a, b) { return order.indexOf(a) - order.indexOf(b); });
+      var max = Math.min(20, ZT.paperAvailable(t, e.types));
+      if (e.count > max) e.count = max;
+      if (e.count < 1) e.count = 1;
+      ZT.paperRefresh('type:' + type + ':' + tid);
+    },
+    'paper-clear': function () {
+      var ps = ZT._paper;
+      if (!ps) return;
+      ps.sel = {};
+      ZT.paperRefresh();
+    },
+    'paper-start': function () {
+      var ps = ZT._paper;
+      if (!ps) return;
+      var ids = Object.keys(ps.sel);
+      if (!ids.length) { ZT.toast('先勾选至少一个知识点', 'warn'); return; }
+      if (ids.length > 40) { ZT.toast('一张卷最多选 40 个知识点', 'warn'); return; }
+      var total = 0;
+      var items = ids.map(function (id) {
+        var e = ps.sel[id];
+        total += e.count;
+        var it = { topicId: id, count: e.count };
+        if (e.types.length) it.types = e.types.slice();
+        return it;
+      });
+      if (total > 60) { ZT.toast('一张卷最多 60 题，先减少一些题量', 'warn'); return; }
+      ZT.startSession({ mode: 'paper', items: items });
     },
     'start-diagnose': function (el) {
       ZT.startSession({ mode: 'diagnose', targetId: el.getAttribute('data-topic') });

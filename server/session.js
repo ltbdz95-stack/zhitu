@@ -2,9 +2,10 @@
 
 /**
  * 知图 · 学习会话引擎
- * 三种模式：
+ * 四种模式：
  *   diagnose —— 前置诊断：从目标知识点出发，答错就沿先修关系向前回溯出题，补完再回头复测目标
  *   practice —— 练习：按知识点 / 整册 / 整科随机出题
+ *   paper    —— 自主组卷：用户自己挑知识点，每个知识点单独设定题量和题型
  *   review   —— 错题复习：重做错题本里还没订正的题
  */
 
@@ -14,6 +15,12 @@ const profiles = require('./profiles');
 
 const MAX_DIAGNOSE_QUESTIONS = 20;
 const MAX_BRANCH = 3; // 每次回溯最多补几个直接先修点
+
+// 自主组卷限制
+const PAPER_TYPES = ['choice', 'numeric', 'short', 'self'];
+const PAPER_MAX_ITEMS = 40;      // 一次最多选几个知识点
+const PAPER_MAX_PER_TOPIC = 20;  // 单个知识点最多抽几题
+const PAPER_MAX_TOTAL = 60;      // 一张卷最多几题
 
 const sessions = new Map();
 
@@ -63,7 +70,7 @@ function pickQuestionForTopic(topicId) {
 function createSession(body) {
   body = body || {};
   var mode = body.mode;
-  if (['diagnose', 'practice', 'review'].indexOf(mode) === -1) throw httpError(400, 'bad_mode', '未知的学习模式');
+  if (['diagnose', 'practice', 'paper', 'review'].indexOf(mode) === -1) throw httpError(400, 'bad_mode', '未知的学习模式');
   var profile = profiles.ensureProfile(body.profileId);
   var now = Date.now();
   var reqCount = parseInt(body.count, 10);
@@ -159,6 +166,70 @@ function createSession(body) {
       mode: 'practice', targetId: cfg.targetId || null, subject: cfg.subject,
       subjectName: session.subjectName, grade: cfg.grade || null,
       gradeName: cfg.grade || null, label: session.title, at: now
+    });
+  } else if (mode === 'paper') {
+    // 自主组卷：items = [{ topicId, count, types }]
+    var reqItems = Array.isArray(body.items) ? body.items : [];
+    if (!reqItems.length) throw httpError(400, 'empty_paper', '请至少选择一个知识点');
+    if (reqItems.length > PAPER_MAX_ITEMS) throw httpError(400, 'too_many_items', '一次最多选择 ' + PAPER_MAX_ITEMS + ' 个知识点');
+    var paperQueue = [];
+    var cfgItems = [];
+    var seenTopics = {};
+    var reqTotal = 0;
+    for (var pi = 0; pi < reqItems.length; pi++) {
+      var pit = reqItems[pi] || {};
+      var ptopic = store.topicMap[pit.topicId];
+      if (!ptopic) throw httpError(404, 'topic_not_found', '没有找到这个知识点');
+      if (seenTopics[ptopic.id]) throw httpError(400, 'duplicate_topic', '同一个知识点只能选一次：' + ptopic.name);
+      seenTopics[ptopic.id] = true;
+      var pall = store.questionsByTopic[ptopic.id] || [];
+      if (!pall.length) throw httpError(400, 'no_questions', '「' + ptopic.name + '」暂时没有题目，无法组卷');
+      var wantCount = parseInt(pit.count, 10);
+      if (!(wantCount >= 1 && wantCount <= PAPER_MAX_PER_TOPIC)) {
+        throw httpError(400, 'bad_count', '每个知识点的题量需要在 1–' + PAPER_MAX_PER_TOPIC + ' 之间');
+      }
+      var ptypes = [];
+      if (Array.isArray(pit.types)) {
+        for (var ti = 0; ti < pit.types.length; ti++) {
+          if (PAPER_TYPES.indexOf(pit.types[ti]) !== -1 && ptypes.indexOf(pit.types[ti]) === -1) ptypes.push(pit.types[ti]);
+        }
+      }
+      var ppool = ptypes.length
+        ? pall.filter(function (q) { return ptypes.indexOf(q.type) !== -1; })
+        : pall.slice();
+      if (!ppool.length) throw httpError(400, 'no_questions', '「' + ptopic.name + '」没有所选题型的题目');
+      reqTotal += wantCount;
+      if (reqTotal > PAPER_MAX_TOTAL) throw httpError(400, 'too_many_total', '一张卷最多 ' + PAPER_MAX_TOTAL + ' 题');
+      var picked = shuffle(ppool).slice(0, wantCount);
+      for (var qi = 0; qi < picked.length; qi++) paperQueue.push(picked[qi].id);
+      cfgItems.push({
+        topicId: ptopic.id, topicName: ptopic.name, subject: ptopic.subject,
+        count: picked.length, requested: wantCount, available: ppool.length, types: ptypes
+      });
+    }
+    if (!paperQueue.length) throw httpError(400, 'no_questions', '所选知识点暂时没有题目');
+    var paperSubject = cfgItems[0].subject;
+    var sameSubject = cfgItems.every(function (x) { return x.subject === paperSubject; });
+    if (!sameSubject) paperSubject = null;
+    var paperSubjectName = paperSubject ? store.SUBJECT_BY_CODE[paperSubject].name : null;
+    var shortCount = cfgItems.filter(function (x) { return x.count < x.requested; }).length;
+    session.queue = paperQueue;
+    session.qIndex = 0;
+    session.subject = paperSubject;
+    session.subjectName = paperSubjectName;
+    session.title = '自主组卷';
+    session.subtitle = (paperSubjectName ? paperSubjectName + ' · ' : '') + cfgItems.length + ' 个知识点 · 共 ' + paperQueue.length + ' 题' +
+      (shortCount ? ' · ' + shortCount + ' 个知识点题量不足，已按实际题数抽取' : '');
+    session.config = {
+      targetId: null, subject: paperSubject, grade: null,
+      items: cfgItems, total: paperQueue.length
+    };
+    session.current = { questionId: paperQueue[0], topicId: store.questionsById[paperQueue[0]].topicId };
+    sessions.set(session.id, session);
+    profiles.setLastStudy(profile, {
+      mode: 'paper', targetId: null, subject: paperSubject, subjectName: paperSubjectName,
+      label: '自主组卷', at: now,
+      paperItems: cfgItems.map(function (x) { return { topicId: x.topicId, count: x.requested, types: x.types }; })
     });
   } else {
     // review
@@ -496,9 +567,10 @@ function finishPractice(session) {
     if (correct > 0) lines.push('答对的题已经从错题本里标记为「已订正」。');
     if (wrongTopics.length) lines.push('答错的题还在错题本里，弄懂解析后建议隔天再复习一次。');
   } else {
-    if (total && correct === total) { title = '全部答对，太棒了'; lines.push('这组 ' + total + ' 题全部答对，说明掌握得很稳。'); }
-    else if (correct >= total * 0.7) { title = '掌握得不错'; lines.push('这组答对 ' + correct + ' / ' + total + ' 题，错的题已自动收进错题本。'); }
-    else { title = '还需要多练一练'; lines.push('这组答对 ' + correct + ' / ' + total + ' 题，错的题已自动收进错题本，弄懂解析后记得复习。'); }
+    var unit = session.mode === 'paper' ? '这张卷' : '这组';
+    if (total && correct === total) { title = '全部答对，太棒了'; lines.push(unit + ' ' + total + ' 题全部答对，说明掌握得很稳。'); }
+    else if (correct >= total * 0.7) { title = '掌握得不错'; lines.push(unit + '答对 ' + correct + ' / ' + total + ' 题，错的题已自动收进错题本。'); }
+    else { title = '还需要多练一练'; lines.push(unit + '答对 ' + correct + ' / ' + total + ' 题，错的题已自动收进错题本，弄懂解析后记得复习。'); }
     if (wrongTopics.length) lines.push('没答对的知识点：' + wrongTopics.slice(0, 4).map(function (w) { return '「' + w.name + '」'; }).join('、') + (wrongTopics.length > 4 ? ' 等' : '') + '。');
   }
 
@@ -520,7 +592,10 @@ function finishPractice(session) {
   if (profile) {
     profiles.addSessionSummary(profile, {
       id: session.id, mode: session.mode, targetId: session.report.targetId,
-      label: session.title, subject: session.subject, subjectName: session.subjectName,
+      label: session.mode === 'paper'
+        ? ('自主组卷 · ' + session.config.items.length + ' 个知识点 · ' + total + ' 题')
+        : session.title,
+      subject: session.subject, subjectName: session.subjectName,
       gradeName: (session.config && session.config.grade) || null,
       score: correct, total: total, outcome: 'done',
       startedAt: session.createdAt, endedAt: Date.now()
@@ -595,7 +670,7 @@ function applyJudgement(session, q, correct, meta) {
   session.answeredCount++;
   if (correct) session.correctCount++;
   if (session.mode === 'diagnose') handleDiagnoseAnswer(session, correct);
-  else if (session.mode === 'practice') handlePracticeAnswer(session, correct);
+  else if (session.mode === 'practice' || session.mode === 'paper') handlePracticeAnswer(session, correct);
   else handleReviewAnswer(session, correct);
 
   var feedback = {

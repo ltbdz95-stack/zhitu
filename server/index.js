@@ -186,10 +186,15 @@ function subjectView(code) {
             title: c.title,
             topics: c.topics.map(function (id) {
               var t = store.topicMap[id];
+              var qs = store.questionsByTopic[id] || [];
+              var qTypes = { choice: 0, numeric: 0, short: 0, self: 0 };
+              qs.forEach(function (q) { if (qTypes[q.type] != null) qTypes[q.type]++; });
               return {
                 id: t.id, name: t.name, domain: t.domain, type: t.type,
                 hasMathLinks: t.mathLinks.length > 0,
-                prereqCount: (store.prereqsOf[id] || []).length
+                prereqCount: (store.prereqsOf[id] || []).length,
+                questionCount: qs.length,
+                questionTypes: qTypes
               };
             })
           };

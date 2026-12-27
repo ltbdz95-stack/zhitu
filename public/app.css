@@ -703,6 +703,88 @@ button.choice:hover { border-color: var(--brand); background: #f7fbf9; transform
 .chip.pending { background: #f3f4f7; border-color: #dde1e8; color: #4b5565; }
 .report-actions { display: flex; flex-wrap: wrap; gap: .65rem; align-items: center; margin-top: 1.2rem; }
 
+/* ---------------- 自主组卷 ---------------- */
+.lt-actions { display: flex; align-items: center; gap: .55rem; flex-wrap: wrap; }
+.r-chip.paper { background: #ece7fb; color: #4b3bb5; }
+.mode-badge.paper { background: #ece7fb; color: #4b3bb5; }
+
+.paper-bar {
+  position: sticky; top: 4rem; z-index: 30;
+  display: flex; align-items: center; gap: .85rem; flex-wrap: wrap;
+  padding: .7rem .95rem; margin-bottom: 1.1rem;
+  background: rgba(255, 254, 251, .96);
+  -webkit-backdrop-filter: blur(10px);
+  backdrop-filter: blur(10px);
+  border: 1px solid var(--line); border-radius: 1rem;
+  box-shadow: 0 6px 18px rgba(27, 36, 50, .07);
+}
+.pb-info { display: flex; align-items: baseline; gap: .5rem; white-space: nowrap; }
+.pb-info b { font-size: .98rem; }
+.pb-info span { font-size: .82rem; color: var(--ink-2); }
+.pb-empty { flex: 1; min-width: 10rem; font-size: .82rem; color: var(--ink-3); }
+.pb-chips { flex: 1; min-width: 0; display: flex; flex-wrap: wrap; gap: .35rem; }
+.pb-chip {
+  display: inline-flex; align-items: center; gap: .3rem;
+  padding: .26rem .55rem; border-radius: .6rem;
+  border: 1px solid #cfc7f0; background: #f1edfc; color: #3d2f9c;
+  font-size: .78rem; font-weight: 600; cursor: pointer;
+}
+.pb-chip em { font-style: normal; font-weight: 700; background: rgba(61, 47, 156, .12); border-radius: 99px; padding: 0 .38rem; }
+.pb-chip svg { opacity: .65; }
+.pb-chip:hover { background: #e6dffa; }
+.pb-actions { display: flex; align-items: center; gap: .45rem; margin-left: auto; }
+
+.paper-topic {
+  display: flex; flex-direction: column; gap: .45rem;
+  padding: .8rem .9rem .76rem; border-radius: 1rem;
+  background: var(--surface); border: 1px solid var(--line);
+  transition: border-color .15s, box-shadow .15s;
+}
+.paper-topic.selected { border-color: #8f7fe0; box-shadow: 0 0 0 2px rgba(111, 92, 214, .14); }
+.paper-topic.disabled { opacity: .55; }
+.pt-head { display: flex; align-items: flex-start; gap: .55rem; }
+.pt-box {
+  flex: none; width: 1.5rem; height: 1.5rem; margin-top: .05rem; padding: 0;
+  display: inline-flex; align-items: center; justify-content: center;
+  border-radius: .5rem; border: 1.5px solid #c9c1b0; background: var(--surface);
+  color: #fff; font-size: .9rem; cursor: pointer;
+  transition: background .15s, border-color .15s;
+}
+.pt-box:hover { border-color: #6f5cd6; }
+.pt-box.on { background: #6f5cd6; border-color: #6f5cd6; }
+.pt-box svg { width: 1rem; height: 1rem; }
+.pt-name { min-width: 0; }
+.pt-name h4 { margin: 0; font-size: .96rem; line-height: 1.4; font-weight: 650; }
+.pt-meta { display: block; margin-top: .15rem; font-size: .74rem; color: var(--ink-3); }
+.pt-foot { display: flex; flex-direction: column; align-items: flex-start; gap: .15rem; margin-top: auto; padding-left: 2.05rem; font-size: .74rem; color: var(--ink-3); }
+.pt-add { display: inline-flex; align-items: center; gap: .25rem; color: #5b49c4; font-weight: 600; white-space: nowrap; }
+.pt-types-sum { text-align: left; }
+.pt-controls { display: flex; flex-direction: column; gap: .5rem; padding-top: .55rem; margin-top: .15rem; border-top: 1px dashed var(--line); }
+.pt-row { display: flex; align-items: center; gap: .55rem; flex-wrap: wrap; }
+.pt-label { flex: none; width: 2.2rem; font-size: .78rem; font-weight: 700; color: var(--ink-2); }
+.stepper { display: inline-flex; align-items: center; border: 1px solid var(--line); border-radius: .65rem; overflow: hidden; background: var(--surface); }
+.step {
+  width: 2rem; height: 2rem; border: none; background: var(--surface-2);
+  font-size: 1.05rem; font-weight: 700; color: var(--ink); cursor: pointer; line-height: 1;
+}
+.step:hover { background: #e6dfd0; }
+.step[disabled] { opacity: .35; cursor: not-allowed; pointer-events: none; }
+.step-val { min-width: 2.1rem; text-align: center; font-size: .95rem; font-weight: 800; }
+.pt-avail { font-size: .74rem; color: var(--ink-3); }
+.pt-types { display: flex; flex-wrap: wrap; gap: .3rem; flex: 1; min-width: 0; }
+.ptype {
+  display: inline-flex; align-items: center; gap: .25rem;
+  padding: .3rem .55rem; border-radius: .6rem;
+  border: 1px solid var(--line); background: var(--surface);
+  font-size: .78rem; font-weight: 600; color: var(--ink-2); cursor: pointer;
+}
+.ptype em { font-style: normal; font-size: .7rem; color: var(--ink-3); }
+.ptype:hover { border-color: #b3a6ea; color: #4b3bb5; }
+.ptype.on { background: #ece7fb; border-color: #8f7fe0; color: #3d2f9c; }
+.ptype.on em { color: #5b49c4; }
+.ptype[disabled] { opacity: .38; cursor: not-allowed; pointer-events: none; }
+.pt-tip { font-size: .72rem; color: var(--ink-3); line-height: 1.5; }
+
 /* ---------------- 提示条 ---------------- */
 .toast {
   position: fixed; left: 50%; bottom: 2rem; z-index: 100;
@@ -726,6 +808,8 @@ html.tv .hero { padding: 3rem 3.2rem; gap: 2rem; }
 html.tv .hero-sub { font-size: 1.02rem; max-width: 33rem; }
 html.tv .subj-grid { grid-template-columns: repeat(auto-fill, minmax(18.5rem, 1fr)); gap: 1rem; }
 html.tv .topic-grid { grid-template-columns: repeat(auto-fill, minmax(22rem, 1fr)); }
+html.tv .paper-grid { grid-template-columns: repeat(auto-fill, minmax(24rem, 1fr)); }
+html.tv .paper-bar { top: 4.9rem; }
 html.tv .study-wrap { max-width: 64rem; }
 html.tv .q-prompt { font-size: 1.24rem; }
 html.tv .choice { min-height: 4.2rem; }
@@ -779,6 +863,8 @@ html.tv .footer-in { font-size: .74rem; }
   .report-hero h2 { font-size: 1.25rem; }
   .recent-item { flex-wrap: wrap; gap: .35rem .6rem; }
   .r-label { flex-basis: 100%; order: 5; white-space: normal; }
+  .paper-bar { position: static; }
+  .pb-actions { margin-left: 0; }
   .di-gone { display: none; }
 }
 
@@ -797,4 +883,7 @@ html.tv .footer-in { font-size: .74rem; }
   .self-judge .btn { flex: 1; }
   .rh-stats { flex-direction: column; gap: .2rem; }
   .di-topic { display: none; }
+  .pt-foot { padding-left: 0; }
+  .pb-actions { width: 100%; }
+  .pb-actions .btn.big { flex: 1; }
 }

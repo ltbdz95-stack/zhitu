@@ -13,6 +13,7 @@
 - **学科浏览**：按册次（一上、七上、高一、选必一……）→ 章 → 知识点；每个知识点有讲解、掌握标准、先修 / 后续关系图、对应课标原文。
 - **先诊断后学习**：目标知识点先做题，答错就沿先修边回溯补基础（hard 优先、低年级优先，最多 3 个直接先修），补完回头复测，最多 20 题；报告里给出根因点和下一步建议。
 - **练习与错题**：整册随机练、单点专项练；答错自动进错题本，复习订正后自动移除。
+- **自主组卷**：学科页「随机练习本册」旁点「自主组卷」，勾选本册知识点（可切换册次跨册选题），为每个知识点分别设定题量（1–20 题）和题型（选择题 / 填空题 / 简答题 / 开放题，可多选，不选即不限题型）；一张卷最多 60 题、40 个知识点。顶部汇总条实时显示已选知识点与总题数；答错的题同样进错题本，结果页可「再组一张」或「重新组卷」，首页「继续上次」会沿用上次的组卷设置。
 - **多档案**：一台设备给多个孩子分别记录进度、错题、连续打卡天数。
 - **电视模式**：地址加 `?tv=1` 或点顶栏「大屏模式」；方向键移焦点、确定键点按、返回键回上一页；数值题有屏上数字键盘。
 
@@ -50,7 +51,7 @@ node server/index.js            # http://localhost:8080
 - 每周一凌晨定时重建（跟随 cn-math-taxonomy 数据集更新）；
 - 在 Actions 页手动点「Run workflow」。
 
-构建前会先跑一遍 53 项端到端冒烟测试（`scripts/smoke-test.js`）。镜像发布后会尝试把 GHCR 包设为公开；如果仍是私有，到 [包设置](https://github.com/users/ltbdz95-stack/packages/container/zhitu/settings) 把 Visibility 改成 Public（否则 NAS 匿名拉取会报 denied）。
+构建前会先跑一遍 77 项端到端冒烟测试（`scripts/smoke-test.js`）。镜像发布后会尝试把 GHCR 包设为公开；如果仍是私有，到 [包设置](https://github.com/users/ltbdz95-stack/packages/container/zhitu/settings) 把 Visibility 改成 Public（否则 NAS 匿名拉取会报 denied）。
 
 ## 环境变量
 
@@ -89,7 +90,7 @@ docker-compose.yml 本机构建用 compose
 | `GET /api/search?q=&subject=` | 搜索知识点 |
 | `GET/POST /api/profiles`、`PUT/DELETE /api/profiles/:id` | 学习档案 |
 | `GET /api/profiles/:id/summary`、`/progress`、`/wrongbook` | 汇总、进度、错题本 |
-| `POST /api/sessions`、`POST /api/sessions/:id/answer` | 诊断 / 练习 / 复习 |
+| `POST /api/sessions`、`POST /api/sessions/:id/answer` | 诊断 / 练习 / 自主组卷 / 复习；组卷请求体：`{ mode: "paper", items: [{ topicId, count, types? }] }` |
 
 ## 数据与许可
 
