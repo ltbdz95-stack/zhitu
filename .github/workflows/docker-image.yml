@@ -34,7 +34,7 @@ jobs:
       - name: 准备数据（从 cn-math-taxonomy 拉取 4 个 JSON）
         run: bash scripts/fetch-data.sh
 
-      - name: 端到端冒烟测试（53 项断言）
+      - name: 端到端冒烟测试
         run: |
           PORT=18080 ZHITU_QUIET=1 node server/index.js &
           SERVER_PID=$!
