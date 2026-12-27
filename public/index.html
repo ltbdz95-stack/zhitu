@@ -1,0 +1,58 @@
+<!DOCTYPE html>
+<html lang="zh-CN" class="">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#0f6b5e">
+  <title>知图 · 中小学知识图谱学习台</title>
+  <meta name="description" content="知图：基于 cn-math-taxonomy 中小学知识图谱的本地学习应用。先修诊断、随机练习、错题复习，电脑和电视都能用。">
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='16' fill='%230f6b5e'/%3E%3Cpath d='M32 18L18 44M32 18l14 26' stroke='%23fff' stroke-width='4' fill='none'/%3E%3Ccircle cx='32' cy='18' r='7' fill='%23fff'/%3E%3Ccircle cx='18' cy='44' r='7' fill='%23fff'/%3E%3Ccircle cx='46' cy='44' r='7' fill='%23fff'/%3E%3C/svg%3E">
+  <link rel="stylesheet" href="/app.css">
+</head>
+<body>
+
+  <header class="topbar" id="topbar">
+    <div class="topbar-in">
+      <a class="brand f" href="#/" aria-label="知图首页">
+        <span class="brand-mark" aria-hidden="true">
+          <svg viewBox="0 0 40 40" width="38" height="38"><rect width="40" height="40" rx="11" fill="currentColor"/><path d="M20 11v18M20 15l-7 5M20 15l7 5M13 20v5M27 20v5" fill="none" stroke="#fff" stroke-width="2.2" stroke-linecap="round"/><circle cx="20" cy="10" r="3" fill="#fff"/><circle cx="12" cy="26" r="3" fill="#fff"/><circle cx="28" cy="26" r="3" fill="#fff"/></svg>
+        </span>
+        <span class="brand-text"><strong>知图</strong><small>中小学知识图谱</small></span>
+      </a>
+
+      <nav class="topnav" aria-label="主导航">
+        <a class="navlink f" href="#/" data-nav="home">首页</a>
+        <a class="navlink f" href="#/wrong" data-nav="wrong">错题本<span class="navdot" id="nav-wrong-dot" hidden></span></a>
+        <a class="navlink f" href="#/me" data-nav="me">我的</a>
+        <button class="tvbtn f" id="btn-tv" type="button" title="切换电视大屏模式（字号与按钮更大）">
+          <svg viewBox="0 0 24 24" width="1.1em" height="1.1em" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="5" width="18" height="12" rx="2"/><path d="M8 21h8M12 17v4"/></svg>
+          <span id="btn-tv-label">大屏模式</span>
+        </button>
+      </nav>
+
+      <a class="userchip f" href="#/me" id="user-chip" title="学习档案">
+        <span class="avatar" id="user-avatar">学</span>
+        <span class="uname" id="user-name">学习者</span>
+      </a>
+    </div>
+  </header>
+
+  <main id="main" tabindex="-1">
+    <div class="loading">正在加载…</div>
+  </main>
+
+  <footer class="footer">
+    <div class="footer-in">
+      <p><b>知图</b> · 本地学习版 · 数据来自 <a href="https://github.com/ltbdz95-stack/cn-math-taxonomy" target="_blank" rel="noopener">cn-math-taxonomy</a> 中小学知识图谱数据集（许可 CC BY-NC 4.0，非商业使用并署名）。</p>
+      <p class="muted">题目、先修关系、掌握标准由 AI 生成并经自动核验，但未经一线教师审核，仅供家庭学习参考，请以教材与老师的讲解为准。</p>
+    </div>
+  </footer>
+
+  <div id="toast" class="toast" role="status" aria-live="polite"></div>
+
+  <script src="/js/core.js"></script>
+  <script src="/js/views.js"></script>
+  <script src="/js/study.js"></script>
+  <script src="/js/app.js"></script>
+</body>
+</html>

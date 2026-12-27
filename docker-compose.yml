@@ -1,0 +1,17 @@
+# 知图 · 本机自行构建并运行（需要本机有 Docker，且已在源码目录）
+# 用法：bash scripts/fetch-data.sh && docker compose up -d --build
+# NAS 上不想构建，直接用 deploy/docker-compose.yml 拉取 GHCR 现成镜像。
+services:
+  zhitu:
+    build: .
+    image: zhitu-local:latest
+    restart: unless-stopped
+    ports:
+      - "${ZHITU_PORT:-8080}:8080"
+    environment:
+      TZ: Asia/Shanghai
+    volumes:
+      - zhitu-state:/app/state
+
+volumes:
+  zhitu-state:

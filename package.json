@@ -1,0 +1,16 @@
+{
+  "name": "zhitu",
+  "version": "1.0.0",
+  "private": true,
+  "description": "知图 · 中小学知识图谱学习台（零依赖 Node.js + 单页前端，Docker 部署，NAS / 电脑 / 电视都能用）",
+  "main": "server/index.js",
+  "scripts": {
+    "start": "node server/index.js",
+    "fetch-data": "bash scripts/fetch-data.sh",
+    "test": "node scripts/smoke-test.js"
+  },
+  "engines": {
+    "node": ">=18"
+  },
+  "license": "MIT"
+}

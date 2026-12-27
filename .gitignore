@@ -1,0 +1,17 @@
+# 依赖与数据（数据由 scripts/fetch-data.sh 或 CI 获取，不入库）
+node_modules/
+data/
+
+# 运行时状态
+state/
+tmp-state/
+tmp-edge/
+tmp-edge-cdp/
+shots/
+
+# 本地环境
+.env
+.env.*
+!.env.example
+*.log
+.DS_Store

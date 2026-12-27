@@ -1,0 +1,14 @@
+# 只让构建上下文保留运行所需内容，减少传输量
+.git
+.github
+deploy
+docs
+scripts
+state
+tmp-state
+tmp-edge
+tmp-edge-cdp
+shots
+*.log
+*.md
+.env
